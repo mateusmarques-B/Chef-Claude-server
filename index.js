@@ -3,26 +3,25 @@ dotenv.config();
 
 import express from "express";
 import cors from "cors";
-import axios from "axios"; // faz a chamada da API do Gemini
+import axios from "axios";
 
 // --- CONFIGURAÇÃO CHAVE DE ACESSO (GEMINI) ---
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 if (!GEMINI_API_KEY) {
   console.error(
-    "ERRO: A variável de ambiente GEMINI_API_KEY não está definida no seu arquivo .env."
+    "ERRO: A variável de ambiente GEMINI_API_KEY não está definida.",
   );
   process.exit(1);
 }
 
-const MODEL_ID = "gemini-3.6-flash";
-const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${GEMINI_API_KEY}`;
+const MODEL_ID = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent`;
 
-// Log de início para feedback
 console.log(
-  `✅ Token GEMINI carregando. Início: ${GEMINI_API_KEY.substring(0, 7)}...`
+  `✅ Token GEMINI carregado. Início: ${GEMINI_API_KEY.substring(0, 7)}...`,
 );
-console.log(`✅ API de Geração configurada para o modelo Gemini.`);
+console.log(`✅ API de Geração configurada para o modelo ${MODEL_ID}.`);
 
 // --- CONFIGURAÇÃO EXPRESS E CORS ---
 const allowedOrigins = [
@@ -50,7 +49,7 @@ app.get("/", (req, res) => {
 
 const PORT = process.env.PORT || 3001;
 
-// 1. Definição do Esquema JSON para Resposta Estruturada
+// Esquema JSON para resposta estruturada
 const RECIPE_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -76,69 +75,63 @@ const RECIPE_SCHEMA = {
   propertyOrdering: ["name", "description", "ingredients", "instructions"],
 };
 
-// --- ROTA DE GERAÇÃO DE RECEITA COM JSON (USANDO GEMINI E AXIOS) ---
+// --- ROTA DE GERAÇÃO DE RECEITA ---
 app.post("/api/recipe", async (req, res) => {
   const { ingredients } = req.body;
 
   if (!ingredients || !Array.isArray(ingredients) || ingredients.length === 0) {
     return res.status(400).json({
       error:
-        "Invalid request: Please provide a non-empty array of ingredients.",
+        "Requisição inválida: Por favor insira ingredientes, a lista não pode ficar vazia.",
     });
   }
 
-  console.log("🧾 Request received with ingredients:", ingredients);
+  console.log("🧾 Requisição recebida com os ingredientes:", ingredients);
 
   const ingredientList = ingredients.join(", ");
 
-  // 2. Configuração do System Instruction e User Query
   const systemInstruction = `You are Chef Claude, a world-class chef who only speaks Portuguese. Generate one complete recipe in Portuguese using ONLY the provided ingredients. Your response MUST strictly adhere to the provided JSON schema. Do not include any introductory text, markdown formatting, or text outside the JSON object.`;
   const userQuery = `Generate a recipe using ONLY these ingredients: ${ingredientList}.`;
 
-  // 3. Payload para a API do Gemini (JSON Estruturado)
   const payload = {
     contents: [{ parts: [{ text: userQuery }] }],
     systemInstruction: { parts: [{ text: systemInstruction }] },
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: RECIPE_SCHEMA,
-      temperature: 0.7,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 8192,
     },
   };
 
   try {
-    // 4. Chamada à API do Gemini
     const geminiResponse = await axios.post(API_URL, payload, {
       timeout: 120000,
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY,
+      },
     });
 
-    // Extração e Parse do JSON (Gemini retorna JSON como uma string no campo 'text')
     const candidate = geminiResponse.data.candidates?.[0];
     const jsonText = candidate?.content?.parts?.[0]?.text;
 
     if (!jsonText) {
       throw new Error(
-        "Gemini API returned an empty or invalid candidate response."
+        "Gemini API returned an empty or invalid candidate response.",
       );
     }
 
     const recipeObject = JSON.parse(jsonText);
 
-    // Resposta de Sucesso
     res.json({ recipe: recipeObject });
   } catch (error) {
-    // Tratamento de Erro do Axios/Gemini
-    const status = error.response?.status || error.status || 500;
-    const errorDetails = error.response?.data?.error || {
-      message: "Unknown error occurred.",
-    };
+    const status = error.response?.status || 500;
+    const errorDetails = error.response?.data?.error?.message || error.message;
 
-    console.error("❌ Erro na API Gemini:", errorDetails.message);
+    console.error("❌ Erro Gemini:", status, errorDetails);
 
-    // Retorna a mensagem de erro para o cliente
     res.status(500).json({
-      error: "Internal Server Error during recipe generation (Gemini API).",
+      error: "Erro no servidor durante a geração de receita (Gemini API).",
       details: errorDetails,
       status_code: status,
     });
