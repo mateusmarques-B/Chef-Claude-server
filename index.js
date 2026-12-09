@@ -15,7 +15,7 @@ if (!GEMINI_API_KEY) {
   process.exit(1);
 }
 
-const MODEL_ID = "gemini-2.5-flash-preview-09-2025";
+const MODEL_ID = "gemini-3.6-flash";
 const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${GEMINI_API_KEY}`;
 
 // Log de início para feedback
