@@ -5,7 +5,7 @@ Chef Claude é um aplicativo web que gera receitas com base nos ingredientes que
 ## 🚀 Tecnologias
 
 - **Backend:** [Express](https://expressjs.com/)
-- **API de IA:** [Hugging Face Inference API](https://huggingface.co/inference-api)
+- **API de IA:** [Gemini](https://aistudios.google.com)
 - **Outros:** Axios, dotenv, react-markdown
 
 ## 📦 Instalação
